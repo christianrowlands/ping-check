@@ -68,7 +68,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.caskfive.pingcheck.data.db.HistoryViewItem
 import com.caskfive.pingcheck.data.db.PingResultEntity
@@ -252,19 +252,15 @@ private fun HistoryList(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         items(items, key = { "${it.type}_${it.id}" }) { item ->
-            val dismissState = rememberSwipeToDismissBoxState(
-                confirmValueChange = { dismissValue ->
-                    if (dismissValue == SwipeToDismissBoxValue.EndToStart) {
-                        onItemDismissed(item)
-                        true
-                    } else {
-                        false
-                    }
-                }
-            )
+            val dismissState = rememberSwipeToDismissBoxState()
 
             SwipeToDismissBox(
                 state = dismissState,
+                onDismiss = { dismissValue ->
+                    if (dismissValue == SwipeToDismissBoxValue.EndToStart) {
+                        onItemDismissed(item)
+                    }
+                },
                 backgroundContent = {
                     val color by animateColorAsState(
                         targetValue = when (dismissState.targetValue) {

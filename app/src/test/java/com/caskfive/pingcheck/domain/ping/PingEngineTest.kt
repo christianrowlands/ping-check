@@ -6,6 +6,7 @@ import com.caskfive.pingcheck.domain.process.ProcessExecutor
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -431,5 +432,58 @@ PING 8.8.8.8 (8.8.8.8) 56(84) bytes of data.
             "Continuous mode command should not contain -c flag",
             commandSlot.captured.contains("-c"),
         )
+    }
+
+    @Test
+    fun `sendmsg not permitted on stderr emits SendNotPermitted once`() = runTest {
+        val stdout = "PING 192.168.1.1 (192.168.1.1) 56(84) bytes of data."
+        val stderr = """
+ping: sendmsg: Operation not permitted
+ping: sendmsg: Operation not permitted
+        """.trimIndent()
+
+        val events = createEngine(stdout, stderr)
+            .ping(PingConfig(host = "192.168.1.1", count = 2))
+            .toList()
+
+        assertTrue("Expected Started in $events", events.any { it is PingEvent.Started })
+        assertEquals(1, events.count { it == PingEvent.SendNotPermitted })
+    }
+
+    @Test
+    fun `send not permitted without output is not reported as a DNS failure`() = runTest {
+        val events = createEngine(stdout = "", stderr = "ping: sendto: Operation not permitted")
+            .ping(PingConfig(host = "192.168.1.1", count = 1))
+            .toList()
+
+        assertEquals(listOf<PingEvent>(PingEvent.SendNotPermitted), events)
+    }
+
+    @Test
+    fun `unrelated stderr output is ignored`() = runTest {
+        val events = createEngine(stdout = "", stderr = "ping: socket: Operation not permitted")
+            .ping(PingConfig(host = "8.8.8.8", count = 1))
+            .toList()
+
+        assertFalse(events.any { it == PingEvent.SendNotPermitted })
+        assertTrue(events.any { it is PingEvent.DnsResolutionFailed })
+    }
+
+    @Test
+    fun `duplicate replies are not counted as extra packets`() = runTest {
+        val output = """
+PING 192.168.1.255 (192.168.1.255) 56(84) bytes of data.
+64 bytes from 192.168.1.1: icmp_seq=1 ttl=64 time=1.2 ms
+64 bytes from 192.168.1.20: icmp_seq=1 ttl=64 time=3.4 ms (DUP!)
+64 bytes from 192.168.1.1: icmp_seq=2 ttl=64 time=1.1 ms
+        """.trimIndent()
+
+        val events = createEngine(output)
+            .ping(PingConfig(host = "192.168.1.255", count = 2))
+            .toList()
+
+        val received = events.filterIsInstance<PingEvent.PacketReceived>()
+        assertEquals(listOf(1, 2), received.map { it.sequenceNumber })
+        assertEquals(listOf(1.2f, 1.1f), received.map { it.rttMs })
     }
 }

@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
@@ -68,7 +67,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.caskfive.pingcheck.ui.components.NumericTextField
 import com.caskfive.pingcheck.ui.components.IpInfoCard
@@ -87,6 +86,12 @@ fun PingScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+
+    LocalNetworkPermissionRequest(
+        requested = state.requestLocalNetworkPermission,
+        onRequestLaunched = viewModel::onLocalNetworkPermissionRequestLaunched,
+        onResult = viewModel::onLocalNetworkPermissionResult,
+    )
     val keyboardController = LocalSoftwareKeyboardController.current
 
     var hasInteracted by remember { mutableStateOf(false) }
@@ -254,7 +259,7 @@ fun PingScreen(
         state.error?.let { error ->
             item(key = "error") {
                 Spacer(modifier = Modifier.height(12.dp))
-                ErrorCard(error, onRetry = { viewModel.startPing() })
+                PingErrorCard(error, onRetry = { viewModel.startPing() })
             }
         }
 
@@ -673,72 +678,6 @@ private fun AdvancedSettings(state: PingScreenState, viewModel: PingViewModel) {
                 modifier = Modifier.weight(1f),
                 label = { Text("Timeout (s)") },
             )
-        }
-    }
-}
-
-@Composable
-private fun ErrorCard(error: PingError, onRetry: () -> Unit) {
-    val context = LocalContext.current
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.errorContainer,
-        ),
-    ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Text(
-                text = error.message,
-                color = MaterialTheme.colorScheme.onErrorContainer,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-
-            // Error-specific guidance
-            when (error) {
-                PingError.NoNetwork -> {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Check your Wi-Fi or mobile data connection.",
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    TextButton(onClick = {
-                        val intent = Intent(Settings.ACTION_WIRELESS_SETTINGS)
-                        context.startActivity(intent)
-                    }) {
-                        Text("Open Network Settings")
-                    }
-                }
-
-                is PingError.DnsFailure -> {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Please verify the hostname is spelled correctly and try again.",
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-
-                PingError.NoPingBinary -> {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "The ping binary is not available on this device. This can happen on some manufacturer-customized Android builds. Try restarting the app or device.",
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-
-                is PingError.General -> {
-                    // No additional guidance for general errors
-                }
-            }
-
-            Spacer(modifier = Modifier.height(4.dp))
-            TextButton(onClick = onRetry) {
-                Text("Retry")
-            }
         }
     }
 }

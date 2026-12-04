@@ -102,7 +102,7 @@ class TracerouteEngine @Inject constructor(
                             val startMatch = PING_STARTED_REGEX.find(line)
                             if (startMatch != null) {
                                 resolvedIp = startMatch.groupValues[1]
-                                trySend(TracerouteEvent.Started(resolvedIp!!))
+                                trySend(TracerouteEvent.Started(startMatch.groupValues[1]))
                             }
                         }
 

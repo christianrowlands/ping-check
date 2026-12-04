@@ -1,25 +1,30 @@
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.hilt)
     alias(libs.plugins.ksp)
     alias(libs.plugins.room)
 }
 
+val appVersionName = providers.gradleProperty("VERSION_NAME").get()
+
 android {
     namespace = "com.caskfive.pingcheck"
     base {
-        archivesName = "PingCheck-${findProperty("VERSION_NAME") as String}"
+        archivesName = "PingCheck-$appVersionName"
     }
-    compileSdk = 36
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         applicationId = "com.caskfive.pingcheck"
         minSdk = 24
-        targetSdk = 36
-        versionCode = (findProperty("VERSION_CODE") as String).toInt()
-        versionName = findProperty("VERSION_NAME") as String
+        targetSdk = 37
+        versionCode = providers.gradleProperty("VERSION_CODE").get().toInt()
+        versionName = appVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -38,10 +43,6 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
-    }
-
-    kotlinOptions {
-        jvmTarget = "21"
     }
 
     buildFeatures {
@@ -82,13 +83,13 @@ dependencies {
     // Hilt
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
-    implementation(libs.hilt.navigation.compose)
+    implementation(libs.hilt.lifecycle.viewmodel.compose)
 
     // Coroutines
     implementation(libs.coroutines.android)
 
-    // Core KTX
-    implementation(libs.core.ktx)
+    // Core
+    implementation(libs.androidx.core)
 
     // Vico Charts
     implementation(libs.vico.compose.m3)

@@ -14,6 +14,7 @@ import com.caskfive.pingcheck.repository.FavoritesRepository
 import com.caskfive.pingcheck.repository.PingRepository
 import com.caskfive.pingcheck.ui.components.IpInfoState
 import com.caskfive.pingcheck.util.DnsUtils
+import com.caskfive.pingcheck.util.LocalNetworkPermission
 import com.caskfive.pingcheck.util.NetworkChecker
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -48,6 +49,7 @@ data class PingScreenState(
     val favorites: List<FavoriteDisplay> = emptyList(),
     val isFavorite: Boolean = false,
     val defaultGateway: String? = null,
+    val requestLocalNetworkPermission: Boolean = false,
 )
 
 data class FavoriteDisplay(
@@ -80,6 +82,7 @@ sealed class PingError(val message: String) {
     data class DnsFailure(val host: String) : PingError("Could not resolve $host")
     data object NoNetwork : PingError("No network connection")
     data object NoPingBinary : PingError("Ping not available on this device")
+    data object LocalNetworkPermissionDenied : PingError("Local network access is not allowed")
     data class General(val msg: String) : PingError(msg)
 }
 
@@ -91,6 +94,7 @@ class PingViewModel @Inject constructor(
     private val geoLocationService: GeoLocationService,
     private val favoritesRepository: FavoritesRepository,
     private val networkChecker: NetworkChecker,
+    private val localNetworkPermission: LocalNetworkPermission,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(PingScreenState())
@@ -228,6 +232,29 @@ class PingViewModel @Inject constructor(
 
         stopPing()
 
+        pingJob = viewModelScope.launch {
+            if (localNetworkPermission.isRequiredFor(host)) {
+                _state.update { it.copy(error = null, requestLocalNetworkPermission = true) }
+                return@launch
+            }
+            runPing(host)
+        }
+    }
+
+    /** Called once the screen has launched the permission request, so it is only shown once. */
+    fun onLocalNetworkPermissionRequestLaunched() {
+        _state.update { it.copy(requestLocalNetworkPermission = false) }
+    }
+
+    fun onLocalNetworkPermissionResult(granted: Boolean) {
+        if (granted) {
+            startPing()
+        } else {
+            _state.update { it.copy(error = PingError.LocalNetworkPermissionDenied) }
+        }
+    }
+
+    private suspend fun runPing(host: String) {
         // Validate and coerce PingConfig parameters
         val validatedCount = _state.value.count.coerceIn(1, 10000)
         val validatedInterval = _state.value.interval.coerceIn(0.2f, 60f)
@@ -253,9 +280,7 @@ class PingViewModel @Inject constructor(
         lastRtt = null
         rttSum = 0.0
         rttSumOfSquares = 0.0
-        viewModelScope.launch {
-            resultBatchMutex.withLock { resultBatch.clear() }
-        }
+        resultBatchMutex.withLock { resultBatch.clear() }
 
         val config = PingConfig(
             host = host,
@@ -265,46 +290,44 @@ class PingViewModel @Inject constructor(
             timeoutSeconds = validatedTimeout,
         )
 
-        pingJob = viewModelScope.launch {
-            // Create session in DB
-            val session = PingSessionEntity(
-                targetHost = host,
-                startTime = System.currentTimeMillis(),
-                countSetting = config.count,
-                intervalSetting = config.intervalSeconds,
-                packetSizeSetting = config.packetSizeBytes,
-                timeoutSetting = config.timeoutSeconds,
-            )
-            val sessionId = pingRepository.createSession(session)
-            _state.update { it.copy(sessionId = sessionId) }
+        // Create session in DB
+        val session = PingSessionEntity(
+            targetHost = host,
+            startTime = System.currentTimeMillis(),
+            countSetting = config.count,
+            intervalSetting = config.intervalSeconds,
+            packetSizeSetting = config.packetSizeBytes,
+            timeoutSetting = config.timeoutSeconds,
+        )
+        val sessionId = pingRepository.createSession(session)
+        _state.update { it.copy(sessionId = sessionId) }
 
-            pingEngine.ping(config).collect { event ->
-                handlePingEvent(event, sessionId)
-            }
-
-            // Flush any remaining batched results
-            flushResultBatch(sessionId)
-
-            // Update session end time
-            pingRepository.getSession(sessionId)?.let { existing ->
-                val s = _state.value.stats
-                pingRepository.updateSession(
-                    existing.copy(
-                        endTime = System.currentTimeMillis(),
-                        packetsSent = s.packetsSent,
-                        packetsReceived = s.packetsReceived,
-                        packetLossPct = s.packetLossPct,
-                        minRtt = s.minRtt,
-                        avgRtt = s.avgRtt,
-                        maxRtt = s.maxRtt,
-                        stddevRtt = s.stddevRtt,
-                        jitterRtt = s.jitter,
-                    )
-                )
-            }
-
-            _state.update { it.copy(isRunning = false) }
+        pingEngine.ping(config).collect { event ->
+            handlePingEvent(event, sessionId)
         }
+
+        // Flush any remaining batched results
+        flushResultBatch(sessionId)
+
+        // Update session end time
+        pingRepository.getSession(sessionId)?.let { existing ->
+            val s = _state.value.stats
+            pingRepository.updateSession(
+                existing.copy(
+                    endTime = System.currentTimeMillis(),
+                    packetsSent = s.packetsSent,
+                    packetsReceived = s.packetsReceived,
+                    packetLossPct = s.packetLossPct,
+                    minRtt = s.minRtt,
+                    avgRtt = s.avgRtt,
+                    maxRtt = s.maxRtt,
+                    stddevRtt = s.stddevRtt,
+                    jitterRtt = s.jitter,
+                )
+            )
+        }
+
+        _state.update { it.copy(isRunning = false) }
     }
 
     fun stopPing() {
@@ -429,6 +452,23 @@ class PingViewModel @Inject constructor(
                         isResolving = false,
                         error = PingError.DnsFailure(event.host),
                     )
+                }
+            }
+
+            is PingEvent.SendNotPermitted -> {
+                if (localNetworkPermission.isGranted()) {
+                    _state.update {
+                        it.copy(
+                            isResolving = false,
+                            error = PingError.General("The system blocked ping from sending packets"),
+                        )
+                    }
+                } else {
+                    // Every packet will be refused, so end the run and explain why
+                    _state.update {
+                        it.copy(isResolving = false, error = PingError.LocalNetworkPermissionDenied)
+                    }
+                    stopPing()
                 }
             }
 

@@ -5,8 +5,10 @@ import com.caskfive.pingcheck.domain.ping.SystemPingBinaryProvider
 import com.caskfive.pingcheck.domain.process.ProcessExecutor
 import com.caskfive.pingcheck.domain.process.SystemProcessExecutor
 import com.caskfive.pingcheck.util.DnsResolver
+import com.caskfive.pingcheck.util.LocalNetworkPermission
 import com.caskfive.pingcheck.util.NetworkChecker
 import com.caskfive.pingcheck.util.SystemDnsResolver
+import com.caskfive.pingcheck.util.SystemLocalNetworkPermission
 import com.caskfive.pingcheck.util.SystemNetworkChecker
 import dagger.Module
 import dagger.Provides
@@ -33,4 +35,8 @@ object AppModule {
     @Provides
     @Singleton
     fun provideNetworkChecker(impl: SystemNetworkChecker): NetworkChecker = impl
+
+    @Provides
+    @Singleton
+    fun provideLocalNetworkPermission(impl: SystemLocalNetworkPermission): LocalNetworkPermission = impl
 }

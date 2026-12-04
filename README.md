@@ -27,8 +27,8 @@ Kotlin, Jetpack Compose, Material 3, Hilt, Room, Coroutines, Vico (charts), MaxM
 ## Requirements
 
 - Min SDK 24 (Android 7.0)
-- Target SDK 35 (Android 15)
-- Java 17
+- Target SDK 37 (Android 17)
+- JDK 21
 
 ## Building
 

@@ -25,4 +25,7 @@ sealed class PingEvent {
     data class DnsResolutionFailed(val host: String) : PingEvent()
 
     data class Error(val message: String) : PingEvent()
+
+    /** The OS refused to send packets, as Android 17 does for local hosts without permission. */
+    data object SendNotPermitted : PingEvent()
 }

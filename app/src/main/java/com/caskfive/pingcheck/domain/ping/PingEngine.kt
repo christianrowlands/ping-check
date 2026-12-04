@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -31,6 +32,10 @@ class PingEngine @Inject constructor(
         )
         private val REQUEST_TIMEOUT_REGEX = Regex(
             """(?:Request timeout|no answer yet) for icmp_seq[= ](\d+)"""
+        )
+        private val SEND_NOT_PERMITTED_REGEX = Regex(
+            """send(?:msg|to)?:\s*Operation not permitted""",
+            RegexOption.IGNORE_CASE,
         )
         private val DNS_FAILURE_REGEX = Regex(
             """(?:unknown host|Name or service not known|Could not resolve hostname|bad address)""",
@@ -63,10 +68,17 @@ class PingEngine @Inject constructor(
             return@callbackFlow
         }
 
-        // Drain stderr in background
-        launch(Dispatchers.IO) {
+        // Drain stderr in background, watching for sends the OS refused
+        val sendNotPermitted = AtomicBoolean(false)
+        val stderrJob = launch(Dispatchers.IO) {
             try {
-                process.stderr.forEachLine { /* drain */ }
+                process.stderr.forEachLine { line ->
+                    if (SEND_NOT_PERMITTED_REGEX.containsMatchIn(line) &&
+                        sendNotPermitted.compareAndSet(false, true)
+                    ) {
+                        trySend(PingEvent.SendNotPermitted)
+                    }
+                }
             } catch (_: Exception) { }
         }
 
@@ -94,7 +106,8 @@ class PingEngine @Inject constructor(
                 // Stream closed on cancellation
             }
 
-            if (!emittedStarted && !emittedDnsFailure) {
+            stderrJob.join()
+            if (!emittedStarted && !emittedDnsFailure && !sendNotPermitted.get()) {
                 trySend(PingEvent.DnsResolutionFailed(config.host))
             }
 
@@ -128,6 +141,12 @@ class PingEngine @Inject constructor(
                 events.add(PingEvent.Started(startMatch.groupValues[1], isIpv6))
                 return ParseResult(events, newLastSeq, true)
             }
+        }
+
+        // A duplicate reply repeats a sequence number already counted; ping excludes it
+        // from the received total, and counting it would also break the per-sequence results list.
+        if (line.contains("(DUP!)")) {
+            return null
         }
 
         val replyMatch = PING_REPLY_REGEX.find(line)
