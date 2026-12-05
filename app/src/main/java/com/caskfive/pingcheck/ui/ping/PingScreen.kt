@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,8 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,22 +26,18 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -201,51 +194,15 @@ fun PingScreen(
             }
         }
 
-        // === 2. Favorites + Settings chips row ===
-        if (state.favorites.isNotEmpty()) {
-            item(key = "favorites") {
-            LazyRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(state.favorites) { fav ->
-                    AssistChip(
-                        onClick = { viewModel.onTargetHostChanged(fav.host) },
-                        label = { Text(fav.displayName ?: fav.host, maxLines = 1) },
-                    )
-                }
-                item(key = "settings_divider") {
-                    Box(
-                        modifier = Modifier
-                            .width(1.dp)
-                            .height(24.dp)
-                            .background(MaterialTheme.colorScheme.outlineVariant),
-                    )
-                }
-                item(key = "settings_chip") {
-                    val countDisplay = state.count.toString()
-                    FilterChip(
-                        selected = state.showAdvancedSettings,
-                        onClick = viewModel::toggleAdvancedSettings,
-                        label = {
-                            Text(
-                                "$countDisplay \u00D7 ${state.interval}s",
-                                maxLines = 1,
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                if (state.showAdvancedSettings) Icons.Default.Check else Icons.Default.Settings,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
-                    )
-                }
-            }
-            }
+        // === 2. Host chips + Settings chip row ===
+        item(key = "favorites") {
+            QuickTargetChips(
+                targets = state.favorites,
+                settingsLabel = "${state.count} \u00D7 ${state.interval}s",
+                settingsSelected = state.showAdvancedSettings,
+                onTargetClick = viewModel::onTargetHostChanged,
+                onSettingsClick = viewModel::toggleAdvancedSettings,
+            )
         }
 
         // Advanced settings panel

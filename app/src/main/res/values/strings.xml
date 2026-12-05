@@ -1,4 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">PingCheck</string>
+
+    <!-- Managed configuration titles and descriptions, as an EMM console shows them to an administrator -->
+    <string name="mdm_endpoints_title">Endpoints</string>
+    <string name="mdm_endpoints_description">Hosts shown on the Ping screen so users can test them with one tap. Users can still save their own hosts.</string>
+    <string name="mdm_endpoint_title">Endpoint</string>
+    <string name="mdm_endpoint_name_title">Name</string>
+    <string name="mdm_endpoint_name_description">Optional label for the chip, such as Corporate VPN. Leave empty to show the host.</string>
+    <string name="mdm_endpoint_host_title">Host</string>
+    <string name="mdm_endpoint_host_description">Hostname or IP address to ping, such as vpn.example.com or 10.0.0.1. A pasted URL is reduced to its host.</string>
+    <string name="mdm_endpoint_list_title">Endpoints (text list)</string>
+    <string name="mdm_endpoint_list_description">For EMMs that cannot edit the Endpoints list. Separate entries with commas or new lines; each is a host or Name=host, for example: Corporate VPN=vpn.example.com, 10.0.0.1</string>
+    <string name="mdm_show_builtin_endpoints_title">Show built-in endpoints</string>
+    <string name="mdm_show_builtin_endpoints_description">Show the Google DNS and Cloudflare chips. Turn off when your network blocks them.</string>
+    <string name="mdm_default_count_title">Default ping count</string>
+    <string name="mdm_default_count_description">Pings per run, 1 to 10000. Set to -1 to let the user choose.</string>
+    <string name="mdm_default_interval_title">Default ping interval (seconds)</string>
+    <string name="mdm_default_interval_description">Seconds between pings, 0.2 to 60, such as 0.5. Leave empty to let the user choose.</string>
+    <string name="mdm_default_packet_size_title">Default packet size (bytes)</string>
+    <string name="mdm_default_packet_size_description">Payload size, 8 to 1472. Set to -1 to let the user choose.</string>
+    <string name="mdm_default_timeout_title">Default timeout (seconds)</string>
+    <string name="mdm_default_timeout_description">Seconds to wait for each reply, 1 to 60. Set to -1 to let the user choose.</string>
+    <string name="mdm_history_retention_title">History retention (days)</string>
+    <string name="mdm_history_retention_description">Days to keep ping history, from 1 to 3650, or 0 to keep it forever. Set to -1 to let the user choose.</string>
 </resources>

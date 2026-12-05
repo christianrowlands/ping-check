@@ -25,6 +25,8 @@ data class AppPreferences(
     val themeMode: String = "system",
     val historyRetentionDays: Int = 30,
     val publicIpEnabled: Boolean = false,
+    /** True when the user chose their own settings over the ones their organization manages. */
+    val mdmOverride: Boolean = false,
 )
 
 @Singleton
@@ -39,6 +41,7 @@ class PreferencesManager @Inject constructor(
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val HISTORY_RETENTION_DAYS = intPreferencesKey("history_retention_days")
         val PUBLIC_IP_ENABLED = booleanPreferencesKey("public_ip_enabled")
+        val MDM_OVERRIDE = booleanPreferencesKey("mdm_override")
     }
 
     val preferences: Flow<AppPreferences> = context.dataStore.data.map { prefs ->
@@ -50,6 +53,7 @@ class PreferencesManager @Inject constructor(
             themeMode = prefs[Keys.THEME_MODE] ?: "system",
             historyRetentionDays = prefs[Keys.HISTORY_RETENTION_DAYS] ?: 30,
             publicIpEnabled = prefs[Keys.PUBLIC_IP_ENABLED] ?: false,
+            mdmOverride = prefs[Keys.MDM_OVERRIDE] ?: false,
         )
     }
 
@@ -79,5 +83,22 @@ class PreferencesManager @Inject constructor(
 
     suspend fun updatePublicIpEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.PUBLIC_IP_ENABLED] = enabled }
+    }
+
+    /**
+     * Turns the organization settings override on or off. Turning it on with [seed] first stores the
+     * values in effect, so the settings the organization held look the same, just unlocked.
+     */
+    suspend fun setMdmOverride(enabled: Boolean, seed: AppPreferences? = null) {
+        context.dataStore.edit {
+            if (seed != null) {
+                it[Keys.DEFAULT_COUNT] = seed.defaultCount
+                it[Keys.DEFAULT_INTERVAL] = seed.defaultInterval
+                it[Keys.DEFAULT_PACKET_SIZE] = seed.defaultPacketSize
+                it[Keys.DEFAULT_TIMEOUT] = seed.defaultTimeout
+                it[Keys.HISTORY_RETENTION_DAYS] = seed.historyRetentionDays
+            }
+            it[Keys.MDM_OVERRIDE] = enabled
+        }
     }
 }

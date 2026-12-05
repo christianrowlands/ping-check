@@ -5,10 +5,12 @@ import androidx.lifecycle.viewModelScope
 import com.caskfive.pingcheck.data.db.PingResultEntity
 import com.caskfive.pingcheck.data.db.PingSessionEntity
 import com.caskfive.pingcheck.data.geolocation.GeoLocationService
-import com.caskfive.pingcheck.data.preferences.PreferencesManager
+import com.caskfive.pingcheck.data.managed.EffectiveSettingsRepository
+import com.caskfive.pingcheck.data.managed.ManagedConfigRepository
 import com.caskfive.pingcheck.domain.ping.PingConfig
 import com.caskfive.pingcheck.domain.ping.PingEngine
 import com.caskfive.pingcheck.domain.ping.PingEvent
+import com.caskfive.pingcheck.domain.ping.PingLimits
 import com.caskfive.pingcheck.data.db.FavoriteEntity
 import com.caskfive.pingcheck.repository.FavoritesRepository
 import com.caskfive.pingcheck.repository.PingRepository
@@ -22,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -50,12 +53,6 @@ data class PingScreenState(
     val isFavorite: Boolean = false,
     val defaultGateway: String? = null,
     val requestLocalNetworkPermission: Boolean = false,
-)
-
-data class FavoriteDisplay(
-    val id: Long,
-    val host: String,
-    val displayName: String?,
 )
 
 data class PingResultDisplay(
@@ -90,7 +87,8 @@ sealed class PingError(val message: String) {
 class PingViewModel @Inject constructor(
     private val pingEngine: PingEngine,
     private val pingRepository: PingRepository,
-    private val preferencesManager: PreferencesManager,
+    private val effectiveSettingsRepository: EffectiveSettingsRepository,
+    private val managedConfigRepository: ManagedConfigRepository,
     private val geoLocationService: GeoLocationService,
     private val favoritesRepository: FavoritesRepository,
     private val networkChecker: NetworkChecker,
@@ -108,13 +106,17 @@ class PingViewModel @Inject constructor(
 
     private var lastRtt: Float? = null
 
+    // The hosts the user saved, which is what the star reflects
+    private var userFavoriteHosts: Set<String> = emptySet()
+
     // Running accumulators for O(1) incremental stats
     private var rttSum: Double = 0.0
     private var rttSumOfSquares: Double = 0.0
 
     init {
         viewModelScope.launch {
-            preferencesManager.preferences.collectLatest { prefs ->
+            effectiveSettingsRepository.settings.collectLatest { settings ->
+                val prefs = settings.preferences
                 if (!_state.value.isRunning) {
                     _state.update {
                         it.copy(
@@ -127,21 +129,18 @@ class PingViewModel @Inject constructor(
                 }
             }
         }
-        // Observe favorites
+        // Observe the host chips: the organization's endpoints, the built-ins and the user's favorites
         viewModelScope.launch {
-            favoritesRepository.observeAll().collect { favorites ->
-                val defaults = listOf(
-                    FavoriteDisplay(id = -1, host = "8.8.8.8", displayName = "Google DNS"),
-                    FavoriteDisplay(id = -2, host = "1.1.1.1", displayName = "Cloudflare"),
-                )
-                val userFavs = favorites.map {
-                    FavoriteDisplay(id = it.id, host = it.host, displayName = it.displayName)
+            combine(favoritesRepository.observeAll(), managedConfigRepository.config, ::Pair)
+                .collect { (favorites, config) ->
+                    userFavoriteHosts = favorites.map { it.host }.toSet()
+                    _state.update { state ->
+                        state.copy(
+                            favorites = QuickTargets.build(config, favorites),
+                            isFavorite = state.targetHost.trim() in userFavoriteHosts,
+                        )
+                    }
                 }
-                _state.update { state ->
-                    val isFav = favorites.any { it.host == state.targetHost }
-                    state.copy(favorites = defaults + userFavs, isFavorite = isFav)
-                }
-            }
         }
         // Detect default gateway on init
         viewModelScope.launch {
@@ -154,8 +153,7 @@ class PingViewModel @Inject constructor(
 
     fun onTargetHostChanged(host: String) {
         _state.update { state ->
-            val isFav = state.favorites.any { it.host == host }
-            state.copy(targetHost = host, error = null, isFavorite = isFav)
+            state.copy(targetHost = host, error = null, isFavorite = host.trim() in userFavoriteHosts)
         }
     }
 
@@ -184,7 +182,7 @@ class PingViewModel @Inject constructor(
     }
 
     fun selectFavorite(host: String) {
-        _state.update { it.copy(targetHost = host, error = null) }
+        _state.update { it.copy(targetHost = host, error = null, isFavorite = host in userFavoriteHosts) }
         startPing()
     }
 
@@ -256,10 +254,10 @@ class PingViewModel @Inject constructor(
 
     private suspend fun runPing(host: String) {
         // Validate and coerce PingConfig parameters
-        val validatedCount = _state.value.count.coerceIn(1, 10000)
-        val validatedInterval = _state.value.interval.coerceIn(0.2f, 60f)
-        val validatedPacketSize = _state.value.packetSize.coerceIn(8, 1472)
-        val validatedTimeout = _state.value.timeout.coerceIn(1, 60)
+        val validatedCount = _state.value.count.coerceIn(PingLimits.COUNT)
+        val validatedInterval = _state.value.interval.coerceIn(PingLimits.INTERVAL_SECONDS)
+        val validatedPacketSize = _state.value.packetSize.coerceIn(PingLimits.PACKET_SIZE_BYTES)
+        val validatedTimeout = _state.value.timeout.coerceIn(PingLimits.TIMEOUT_SECONDS)
 
         _state.update {
             it.copy(

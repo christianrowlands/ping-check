@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The managed configuration an organization can push through its EMM. The keys are read in
+     ManagedConfigParser. An integer left at -1 or a string left empty means "not set", so the
+     person using the phone decides. -->
+<restrictions xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Hosts shown as chips on the Ping screen. They only add to the list: users keep saving
+         their own hosts. -->
+    <restriction
+        android:description="@string/mdm_endpoints_description"
+        android:key="managed_endpoints"
+        android:restrictionType="bundle_array"
+        android:title="@string/mdm_endpoints_title">
+        <restriction
+            android:key="endpoint"
+            android:restrictionType="bundle"
+            android:title="@string/mdm_endpoint_title">
+            <restriction
+                android:description="@string/mdm_endpoint_name_description"
+                android:key="endpoint_name"
+                android:restrictionType="string"
+                android:title="@string/mdm_endpoint_name_title" />
+            <restriction
+                android:description="@string/mdm_endpoint_host_description"
+                android:key="endpoint_host"
+                android:restrictionType="string"
+                android:title="@string/mdm_endpoint_host_title" />
+        </restriction>
+    </restriction>
+
+    <!-- The same list as plain text, for an EMM that cannot edit a bundle array -->
+    <restriction
+        android:defaultValue=""
+        android:description="@string/mdm_endpoint_list_description"
+        android:key="endpoint_list"
+        android:restrictionType="string"
+        android:title="@string/mdm_endpoint_list_title" />
+
+    <restriction
+        android:defaultValue="true"
+        android:description="@string/mdm_show_builtin_endpoints_description"
+        android:key="show_builtin_endpoints"
+        android:restrictionType="bool"
+        android:title="@string/mdm_show_builtin_endpoints_title" />
+
+    <restriction
+        android:defaultValue="-1"
+        android:description="@string/mdm_default_count_description"
+        android:key="default_count"
+        android:restrictionType="integer"
+        android:title="@string/mdm_default_count_title" />
+
+    <!-- A string because the managed configuration has no decimal type -->
+    <restriction
+        android:defaultValue=""
+        android:description="@string/mdm_default_interval_description"
+        android:key="default_interval"
+        android:restrictionType="string"
+        android:title="@string/mdm_default_interval_title" />
+
+    <restriction
+        android:defaultValue="-1"
+        android:description="@string/mdm_default_packet_size_description"
+        android:key="default_packet_size"
+        android:restrictionType="integer"
+        android:title="@string/mdm_default_packet_size_title" />
+
+    <restriction
+        android:defaultValue="-1"
+        android:description="@string/mdm_default_timeout_description"
+        android:key="default_timeout"
+        android:restrictionType="integer"
+        android:title="@string/mdm_default_timeout_title" />
+
+    <restriction
+        android:defaultValue="-1"
+        android:description="@string/mdm_history_retention_description"
+        android:key="history_retention_days"
+        android:restrictionType="integer"
+        android:title="@string/mdm_history_retention_title" />
+</restrictions>

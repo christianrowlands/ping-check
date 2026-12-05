@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +40,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.caskfive.pingcheck.data.managed.ManagedSetting
 
 @Composable
 fun SettingsScreen(
@@ -50,6 +52,19 @@ fun SettingsScreen(
         context.packageManager
             .getPackageInfo(context.packageName, 0)
             .versionName ?: "unknown"
+    }
+    var showLockedDialog by rememberSaveable { mutableStateOf(false) }
+    val explainLock = { showLockedDialog = true }
+    val organization = state.organization
+
+    if (showLockedDialog) {
+        LockedSettingDialog(
+            onDismiss = { showLockedDialog = false },
+            onUseOwnSettings = {
+                showLockedDialog = false
+                viewModel.setOverride(true)
+            },
+        )
     }
 
     if (state.isLoading) {
@@ -85,36 +100,68 @@ fun SettingsScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            NumericTextField(
-                value = state.defaultCount,
-                onValueChange = viewModel::updateDefaultCount,
+            LockableSetting(
+                locked = organization.isLocked(ManagedSetting.DEFAULT_COUNT),
+                description = "Count, ${state.defaultCount}",
+                onLockedClick = explainLock,
                 modifier = Modifier.weight(1f),
-                label = { Text("Count") },
-            )
-            NumericTextField(
-                value = state.defaultInterval,
-                onValueChange = viewModel::updateDefaultInterval,
+            ) { enabled ->
+                NumericTextField(
+                    value = state.defaultCount,
+                    onValueChange = viewModel::updateDefaultCount,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Count") },
+                    enabled = enabled,
+                )
+            }
+            LockableSetting(
+                locked = organization.isLocked(ManagedSetting.DEFAULT_INTERVAL),
+                description = "Interval (s), ${state.defaultInterval}",
+                onLockedClick = explainLock,
                 modifier = Modifier.weight(1f),
-                label = { Text("Interval (s)") },
-            )
+            ) { enabled ->
+                NumericTextField(
+                    value = state.defaultInterval,
+                    onValueChange = viewModel::updateDefaultInterval,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Interval (s)") },
+                    enabled = enabled,
+                )
+            }
         }
         Spacer(modifier = Modifier.height(8.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            NumericTextField(
-                value = state.defaultPacketSize,
-                onValueChange = viewModel::updateDefaultPacketSize,
+            LockableSetting(
+                locked = organization.isLocked(ManagedSetting.DEFAULT_PACKET_SIZE),
+                description = "Packet Size (B), ${state.defaultPacketSize}",
+                onLockedClick = explainLock,
                 modifier = Modifier.weight(1f),
-                label = { Text("Packet Size (B)") },
-            )
-            NumericTextField(
-                value = state.defaultTimeout,
-                onValueChange = viewModel::updateDefaultTimeout,
+            ) { enabled ->
+                NumericTextField(
+                    value = state.defaultPacketSize,
+                    onValueChange = viewModel::updateDefaultPacketSize,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Packet Size (B)") },
+                    enabled = enabled,
+                )
+            }
+            LockableSetting(
+                locked = organization.isLocked(ManagedSetting.DEFAULT_TIMEOUT),
+                description = "Timeout (s), ${state.defaultTimeout}",
+                onLockedClick = explainLock,
                 modifier = Modifier.weight(1f),
-                label = { Text("Timeout (s)") },
-            )
+            ) { enabled ->
+                NumericTextField(
+                    value = state.defaultTimeout,
+                    onValueChange = viewModel::updateDefaultTimeout,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Timeout (s)") },
+                    enabled = enabled,
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -122,10 +169,17 @@ fun SettingsScreen(
         // History Retention
         SectionHeader("History")
         Spacer(modifier = Modifier.height(8.dp))
-        RetentionSelector(
-            currentDays = state.historyRetentionDays,
-            onDaysSelected = viewModel::updateHistoryRetentionDays,
-        )
+        LockableSetting(
+            locked = organization.isLocked(ManagedSetting.HISTORY_RETENTION),
+            description = "History Retention, ${retentionLabel(state.historyRetentionDays)}",
+            onLockedClick = explainLock,
+        ) { enabled ->
+            RetentionSelector(
+                currentDays = state.historyRetentionDays,
+                onDaysSelected = viewModel::updateHistoryRetentionDays,
+                enabled = enabled,
+            )
+        }
 
         Spacer(modifier = Modifier.height(24.dp))
 
@@ -174,6 +228,16 @@ fun SettingsScreen(
         }
 
         Spacer(modifier = Modifier.height(24.dp))
+
+        if (organization.hasContent) {
+            SectionHeader("Organization")
+            Spacer(modifier = Modifier.height(8.dp))
+            OrganizationSection(
+                organization = organization,
+                onOverrideChange = viewModel::setOverride,
+            )
+            Spacer(modifier = Modifier.height(24.dp))
+        }
 
         // About Section
         SectionHeader("About")
@@ -279,22 +343,24 @@ private fun ThemeSelector(
 private fun RetentionSelector(
     currentDays: Int,
     onDaysSelected: (Int) -> Unit,
+    enabled: Boolean = true,
 ) {
-    val options = listOf(7 to "7 days", 30 to "30 days", 90 to "90 days", 0 to "Forever")
+    val options = listOf(7, 30, 90, 0)
     var expanded by remember { mutableStateOf(false) }
-    val currentLabel = options.firstOrNull { it.first == currentDays }?.second ?: "$currentDays days"
+    val currentLabel = retentionLabel(currentDays)
 
     ExposedDropdownMenuBox(
         expanded = expanded,
-        onExpandedChange = { expanded = it },
+        onExpandedChange = { expanded = enabled && it },
     ) {
         OutlinedTextField(
             value = currentLabel,
             onValueChange = {},
             readOnly = true,
+            enabled = enabled,
             modifier = Modifier
                 .fillMaxWidth()
-                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled),
             label = { Text("History Retention") },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
         )
@@ -302,15 +368,22 @@ private fun RetentionSelector(
             expanded = expanded,
             onDismissRequest = { expanded = false },
         ) {
-            options.forEach { (value, label) ->
+            options.forEach { days ->
                 DropdownMenuItem(
-                    text = { Text(label) },
+                    text = { Text(retentionLabel(days)) },
                     onClick = {
-                        onDaysSelected(value)
+                        onDaysSelected(days)
                         expanded = false
                     },
                 )
             }
         }
     }
+}
+
+/** An organization can set any number of days, not just the ones the menu offers. */
+private fun retentionLabel(days: Int): String = when (days) {
+    0 -> "Forever"
+    1 -> "1 day"
+    else -> "$days days"
 }

@@ -46,11 +46,11 @@ class HistoryRepository @Inject constructor(
     }
 
     /**
-     * Removes sessions older than 30 days. Intended to be called at app startup.
+     * Removes sessions older than [retentionDays]. Zero keeps history forever.
      */
-    suspend fun cleanupOldSessions() {
-        val thirtyDaysMs = 30L * 24 * 60 * 60 * 1000
-        val cutoff = System.currentTimeMillis() - thirtyDaysMs
+    suspend fun cleanupOldSessions(retentionDays: Int) {
+        if (retentionDays <= 0) return
+        val cutoff = System.currentTimeMillis() - retentionDays.toLong() * 24 * 60 * 60 * 1000
         deleteSessionsBefore(cutoff)
     }
 

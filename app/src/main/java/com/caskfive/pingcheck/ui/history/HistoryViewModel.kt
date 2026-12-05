@@ -8,7 +8,7 @@ import com.caskfive.pingcheck.data.db.PingResultEntity
 import com.caskfive.pingcheck.data.db.PingSessionEntity
 import com.caskfive.pingcheck.data.db.TracerouteHopEntity
 import com.caskfive.pingcheck.data.db.TracerouteSessionEntity
-import com.caskfive.pingcheck.data.preferences.PreferencesManager
+import com.caskfive.pingcheck.data.managed.EffectiveSettingsRepository
 import com.caskfive.pingcheck.repository.HistoryRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -67,7 +67,7 @@ sealed class HistoryDetailState {
 @HiltViewModel
 class HistoryViewModel @Inject constructor(
     private val historyRepository: HistoryRepository,
-    private val preferencesManager: PreferencesManager,
+    private val effectiveSettingsRepository: EffectiveSettingsRepository,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(HistoryScreenState())
@@ -243,12 +243,8 @@ class HistoryViewModel @Inject constructor(
 
     private fun performCleanup() {
         viewModelScope.launch {
-            val prefs = preferencesManager.preferences.first()
-            val retentionDays = prefs.historyRetentionDays
-            if (retentionDays > 0) {
-                val cutoff = System.currentTimeMillis() - (retentionDays.toLong() * 24 * 60 * 60 * 1000)
-                historyRepository.deleteSessionsBefore(cutoff)
-            }
+            val retentionDays = effectiveSettingsRepository.settings.first().preferences.historyRetentionDays
+            historyRepository.cleanupOldSessions(retentionDays)
         }
     }
 
