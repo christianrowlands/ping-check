@@ -1,0 +1,8 @@
+Managed configuration, Android 17 support, and bug fixes.
+
+- Organizations can add hosts, hide built-in hosts, and set default ping settings through MDM
+- Android 17 support, with a prompt for the local network permission when pinging local addresses
+- Fix older history being deleted even with longer retention set
+- Fix duplicate ping replies causing a crash
+- Fix the ping settings chip disappearing
+- Fix the star showing on built-in hosts
